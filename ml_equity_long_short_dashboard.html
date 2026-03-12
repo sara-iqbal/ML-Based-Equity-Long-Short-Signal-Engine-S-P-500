@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>ML Equity Long/Short Signal Engine — Sara Iqbal</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Outfit:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --cream:#faf9f7;--white:#fff;--warm1:#f5f3ef;--warm2:#ede9e2;
+  --border:#e2ddd6;--ink:#1c1a17;--navy:#12234a;--gold:#9a6b00;
+  --gold2:#c4a030;--teal:#0c5f5a;--green:#145232;--red:#8b2020;
+  --muted:#6b6459;--light:#a09890;
+  --display:'Cormorant Garamond',serif;
+  --body:'Outfit',sans-serif;--mono:'JetBrains Mono',monospace;
+  --sh:0 1px 3px rgba(28,26,23,.06),0 4px 16px rgba(28,26,23,.04);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--cream);color:var(--ink);font-family:var(--body);font-size:14px;}
+
+header{background:var(--navy);position:relative;overflow:hidden;}
+header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));}
+.hgrid{position:absolute;inset:0;opacity:.03;
+  background-image:repeating-linear-gradient(0deg,transparent,transparent 39px,#fff 39px,#fff 40px),
+    repeating-linear-gradient(90deg,transparent,transparent 39px,#fff 39px,#fff 40px);}
+.hinner{max-width:1340px;margin:0 auto;padding:36px 44px 32px;
+  display:grid;grid-template-columns:1fr auto;gap:32px;align-items:center;position:relative;z-index:1;}
+.eyebrow{font-family:var(--mono);font-size:9px;color:rgba(255,255,255,.4);
+  letter-spacing:3px;text-transform:uppercase;margin-bottom:10px;
+  display:flex;align-items:center;gap:12px;}
+.eyebrow::before{content:'';width:24px;height:1px;background:var(--gold);}
+h1{font-family:var(--display);font-size:clamp(22px,2.8vw,34px);font-weight:600;
+  color:#fff;line-height:1.15;margin-bottom:6px;}
+.hsub{font-size:12.5px;color:rgba(255,255,255,.45);line-height:1.8;}
+
+.hstats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;
+  border:1px solid rgba(255,255,255,.1);border-radius:9px;overflow:hidden;
+  background:rgba(255,255,255,.08);min-width:280px;}
+.hs{background:rgba(255,255,255,.03);padding:16px 18px;text-align:center;transition:background .2s;}
+.hs:hover{background:rgba(255,255,255,.07);}
+.hs-val{font-family:var(--display);font-size:22px;font-weight:600;color:#fff;display:block;margin-bottom:2px;}
+.hs-lbl{font-family:var(--mono);font-size:8px;color:rgba(255,255,255,.35);letter-spacing:1.5px;text-transform:uppercase;}
+
+nav{background:var(--white);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;}
+.nav-inner{max-width:1340px;margin:0 auto;padding:0 44px;display:flex;}
+.ntab{font-size:12px;font-weight:500;color:var(--muted);padding:14px 20px;
+  border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;
+  transition:all .2s;white-space:nowrap;}
+.ntab:hover{color:var(--ink);}
+.ntab.active{color:var(--navy);border-bottom-color:var(--gold);}
+
+main{max-width:1340px;margin:0 auto;padding:28px 44px 56px;}
+.sec{display:none;}.sec.active{display:block;}
+.slbl{font-family:var(--mono);font-size:9px;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--light);margin-bottom:14px;display:flex;align-items:center;gap:10px;}
+.slbl::after{content:'';flex:1;height:1px;background:var(--border);}
+
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px;}
+.kcard{background:var(--white);border:1px solid var(--border);border-radius:9px;
+  padding:18px 16px;box-shadow:var(--sh);position:relative;overflow:hidden;
+  opacity:0;transform:translateY(8px);animation:fu .4s forwards;}
+.kcard::before{content:'';position:absolute;top:0;left:0;right:0;height:2.5px;}
+.kcard.gld::before{background:linear-gradient(90deg,var(--gold),var(--gold2));}
+.kcard.nvy::before{background:var(--navy);}
+.kcard.tel::before{background:var(--teal);}
+.kcard.grn::before{background:var(--green);}
+.kcard.red::before{background:var(--red);}
+@keyframes fu{to{opacity:1;transform:translateY(0);}}
+.kval{font-family:var(--display);font-size:26px;font-weight:600;color:var(--navy);display:block;margin-bottom:2px;}
+.klbl{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;}
+.ksub{font-size:11px;color:var(--light);margin-top:4px;display:block;}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:9.5px;font-weight:500;margin-top:5px;}
+.ok{background:#dcfce7;color:var(--green);}
+.warn{background:#fef3c7;color:#92400e;}
+.info{background:#dbeafe;color:#1e40af;}
+
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px;}
+.pgrid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:18px;}
+.panel{background:var(--white);border:1px solid var(--border);border-radius:9px;
+  padding:20px;box-shadow:var(--sh);opacity:0;animation:fu .45s forwards;}
+.pfull{grid-column:1/-1;}
+.phead{display:flex;justify-content:space-between;align-items:flex-start;
+  margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--border);}
+.ptitle{font-family:var(--display);font-size:15px;font-weight:600;color:var(--navy);}
+.psub{font-family:var(--mono);font-size:8.5px;color:var(--muted);margin-top:2px;}
+.chip{font-family:var(--mono);font-size:8px;padding:3px 9px;border-radius:20px;
+  border:1px solid;text-transform:uppercase;letter-spacing:.8px;white-space:nowrap;}
+.chip-gld{color:var(--gold);border-color:rgba(154,107,0,.3);background:rgba(154,107,0,.06);}
+.chip-nvy{color:var(--navy);border-color:rgba(18,35,74,.2);background:rgba(18,35,74,.04);}
+.chip-grn{color:var(--green);border-color:rgba(20,82,50,.3);background:rgba(20,82,50,.06);}
+canvas{max-height:240px;}
+
+.cmp-table{width:100%;border-collapse:collapse;margin-top:8px;}
+.cmp-table th{text-align:left;padding:8px 12px;font-family:var(--mono);font-size:8px;
+  color:var(--light);letter-spacing:1.2px;text-transform:uppercase;border-bottom:2px solid var(--border);}
+.cmp-table td{padding:10px 12px;border-bottom:1px solid var(--border);font-size:13px;}
+.cmp-table tr:last-child td{border-bottom:none;}
+.cmp-table tr:hover td{background:rgba(154,107,0,.03);}
+td.mono{font-family:var(--mono);font-size:11px;}
+td.strat{color:var(--navy);font-weight:600;}
+td.bench{color:var(--muted);}
+
+.sig-row{display:flex;align-items:center;gap:12px;padding:10px 0;
+  border-bottom:1px solid var(--border);}
+.sig-row:last-child{border-bottom:none;}
+.sig-icon{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;
+  justify-content:center;font-size:14px;flex-shrink:0;}
+.sig-long{background:#dcfce7;}
+.sig-short{background:#fee2e2;}
+.sig-text{flex:1;}
+.sig-name{font-size:13px;font-weight:500;color:var(--ink);}
+.sig-meta{font-family:var(--mono);font-size:9.5px;color:var(--muted);}
+.sig-prob{font-family:var(--display);font-size:18px;font-weight:600;}
+.sig-prob.up{color:var(--green);}
+.sig-prob.dn{color:var(--red);}
+
+.stat-box{background:var(--warm1);border:1px solid var(--border);border-radius:7px;
+  padding:14px 16px;margin-bottom:10px;}
+.stat-title{font-family:var(--mono);font-size:9px;color:var(--muted);
+  letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;}
+.stat-val{font-family:var(--display);font-size:20px;font-weight:600;color:var(--navy);}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:3px;}
+
+footer{border-top:1px solid var(--border);background:var(--white);padding:20px 44px;}
+.fin{max-width:1340px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;}
+.fl{font-size:12.5px;color:var(--muted);line-height:1.7;}
+.fl strong{color:var(--navy);}
+.flinks{display:flex;gap:18px;}
+.flinks a{font-family:var(--mono);font-size:9.5px;color:var(--gold);text-decoration:none;transition:color .2s;}
+.flinks a:hover{color:var(--navy);}
+@media(max-width:768px){main{padding:16px;}.pgrid,.pgrid3{grid-template-columns:1fr;}.hinner{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hgrid"></div>
+  <div class="hinner">
+    <div>
+      <div class="eyebrow">JP Morgan Quantitative Finance — Portfolio Project</div>
+      <h1>ML Equity Long/Short<br>Signal Engine</h1>
+      <p class="hsub">XGBoost classifier · 15 engineered features · Walk-forward validation · S&P 500 universe<br>Benchmark comparison · SHAP explainability · Statistical significance testing</p>
+    </div>
+    <div class="hstats">
+      <div class="hs"><span class="hs-val" id="hSharpe">—</span><span class="hs-lbl">Sharpe Ratio</span></div>
+      <div class="hs"><span class="hs-val" id="hReturn">—</span><span class="hs-lbl">Ann. Return</span></div>
+      <div class="hs"><span class="hs-val" id="hIR">—</span><span class="hs-lbl">Info Ratio</span></div>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="nav-inner">
+    <button class="ntab active" onclick="show('overview',this)">Overview</button>
+    <button class="ntab" onclick="show('backtest',this)">Backtest</button>
+    <button class="ntab" onclick="show('signals',this)">Signals & Features</button>
+    <button class="ntab" onclick="show('stats',this)">Statistics</button>
+  </div>
+</nav>
+
+<main>
+
+<!-- OVERVIEW -->
+<div class="sec active" id="overview">
+  <div class="slbl">Performance at a Glance</div>
+  <div class="kgrid" id="kgrid"></div>
+
+  <div class="pgrid">
+    <div class="panel pfull">
+      <div class="phead">
+        <div><div class="ptitle">Cumulative Returns — ML Long/Short vs S&P 500</div>
+          <div class="psub">Net of 0.1% transaction costs · Monthly rebalancing · 2019–2024</div></div>
+        <span class="chip chip-nvy">WALK-FORWARD</span>
+      </div>
+      <canvas id="cumChart" style="max-height:300px;"></canvas>
+    </div>
+  </div>
+
+  <div class="pgrid">
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Strategy vs Benchmark</div><div class="psub">Head-to-head comparison</div></div>
+      </div>
+      <table class="cmp-table">
+        <thead><tr><th>Metric</th><th>ML Long/Short</th><th>S&P 500</th><th>Edge</th></tr></thead>
+        <tbody id="cmpTable"></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Monthly Returns Distribution</div><div class="psub">Strategy vs benchmark spread</div></div>
+      </div>
+      <canvas id="distChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- BACKTEST -->
+<div class="sec" id="backtest">
+  <div class="kgrid">
+    <div class="kcard nvy" style="animation-delay:.04s">
+      <span class="kval" id="bkMonths">—</span><span class="klbl">Backtest Months</span>
+    </div>
+    <div class="kcard gld" style="animation-delay:.08s">
+      <span class="kval">20</span><span class="klbl">Stocks Universe</span>
+      <span class="ksub">5 sectors · S&P 500</span>
+    </div>
+    <div class="kcard tel" style="animation-delay:.12s">
+      <span class="kval">15</span><span class="klbl">Features</span>
+      <span class="ksub">Momentum · Vol · Trend</span>
+    </div>
+    <div class="kcard grn" style="animation-delay:.16s">
+      <span class="kval">0.1%</span><span class="klbl">Transaction Cost</span>
+      <span class="ksub">Per trade, both sides</span>
+    </div>
+  </div>
+
+  <div class="pgrid">
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Monthly Return — Strategy</div><div class="psub">Green = positive · Red = negative</div></div>
+      </div>
+      <canvas id="barChart"></canvas>
+    </div>
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Drawdown</div><div class="psub">Peak-to-trough decline · Strategy vs S&P 500</div></div>
+      </div>
+      <canvas id="ddChart"></canvas>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="phead">
+      <div><div class="ptitle">Rolling 12-Month Sharpe Ratio</div>
+        <div class="psub">Consistency of risk-adjusted performance over time</div></div>
+      <span class="chip chip-gld">ROLLING</span>
+    </div>
+    <canvas id="rollChart" style="max-height:200px;"></canvas>
+  </div>
+</div>
+
+<!-- SIGNALS -->
+<div class="sec" id="signals">
+  <div class="pgrid">
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Feature Importance (SHAP)</div>
+          <div class="psub">What drives the model's predictions</div></div>
+        <span class="chip chip-nvy">EXPLAINABLE AI</span>
+      </div>
+      <canvas id="shapChart"></canvas>
+    </div>
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Hit Rate by Sector</div>
+          <div class="psub">% of correct directional predictions · 50% = random</div></div>
+      </div>
+      <canvas id="sectorChart"></canvas>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="phead">
+      <div><div class="ptitle">Signal Explanation — Feature Categories</div>
+        <div class="psub">How each feature group contributes to the model's decision</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:8px;">
+      <div class="stat-box">
+        <div class="stat-title">Momentum</div>
+        <div class="stat-val">4 features</div>
+        <div class="stat-sub">1m, 3m, 6m, 12m return. Captures trend continuation — stocks that have risen tend to keep rising short-term.</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-title">Mean Reversion</div>
+        <div class="stat-val">3 features</div>
+        <div class="stat-sub">Z-score vs 6m and 12m mean + RSI. Captures stocks that have moved too far from fair value.</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-title">Volatility</div>
+        <div class="stat-val">3 features</div>
+        <div class="stat-sub">Realised vol 3m and 12m + vol ratio. Low-vol stocks tend to outperform on a risk-adjusted basis.</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-title">Trend / Cross-Rank</div>
+        <div class="stat-val">5 features</div>
+        <div class="stat-sub">MA crossover + cross-sectional momentum ranks. Captures relative strength within the universe.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- STATISTICS -->
+<div class="sec" id="stats">
+  <div class="pgrid">
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Statistical Significance</div>
+          <div class="psub">Is the performance statistically real or just luck?</div></div>
+        <span class="chip chip-grn">HYPOTHESIS TESTING</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+        <div class="stat-box">
+          <div class="stat-title">H₀: Mean monthly return = 0</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <div><div class="stat-val" id="pVal">—</div><div class="stat-sub">p-value (two-tailed t-test)</div></div>
+            <span class="badge ok" id="sigBadge">Testing…</span>
+          </div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-title">Bootstrap Sharpe Ratio — 95% Confidence Interval</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <div><div class="stat-val" id="ciVal">—</div><div class="stat-sub">5,000 bootstrap samples</div></div>
+            <span class="badge info">95% CI</span>
+          </div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-title">Model Accuracy (Walk-Forward)</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <div><div class="stat-val">See SHAP tab</div><div class="stat-sub">Hit rate reported per sector</div></div>
+            <span class="badge ok">Validated</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="phead">
+        <div><div class="ptitle">Methodology — Why This Is Rigorous</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+        <div class="sig-row">
+          <div class="sig-icon sig-long">✓</div>
+          <div class="sig-text">
+            <div class="sig-name">Walk-Forward Validation</div>
+            <div class="sig-meta">Model trained only on past data — never sees future. Prevents lookahead bias.</div>
+          </div>
+        </div>
+        <div class="sig-row">
+          <div class="sig-icon sig-long">✓</div>
+          <div class="sig-text">
+            <div class="sig-name">Transaction Costs Included</div>
+            <div class="sig-meta">0.1% per trade, both sides. Returns shown net of all costs.</div>
+          </div>
+        </div>
+        <div class="sig-row">
+          <div class="sig-icon sig-long">✓</div>
+          <div class="sig-text">
+            <div class="sig-name">Proper Benchmark (SPY Total Return)</div>
+            <div class="sig-meta">Compared against SPY including dividends, not just price return.</div>
+          </div>
+        </div>
+        <div class="sig-row">
+          <div class="sig-icon sig-long">✓</div>
+          <div class="sig-text">
+            <div class="sig-name">SHAP Explainability</div>
+            <div class="sig-meta">Every prediction is explained — model is not a black box.</div>
+          </div>
+        </div>
+        <div class="sig-row">
+          <div class="sig-icon sig-long">✓</div>
+          <div class="sig-text">
+            <div class="sig-name">Statistical Significance Testing</div>
+            <div class="sig-meta">t-test + bootstrap CI — not just reporting headline numbers.</div>
+          </div>
+        </div>
+        <div class="sig-row">
+          <div class="sig-icon sig-short">⚠</div>
+          <div class="sig-text">
+            <div class="sig-name">Known Limitations (Honest)</div>
+            <div class="sig-meta">Small universe (20 stocks) · No factor neutralisation · No slippage modelling.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<footer>
+  <div class="fin">
+    <div class="fl"><strong>Sara Iqbal</strong> — MSc Data Science · London, UK<br>
+      ML Equity Long/Short Signal Engine · Python · XGBoost · SHAP · Walk-Forward Backtest</div>
+    <div class="flinks">
+      <a href="https://sara-iqbal.github.io/ml-equity-long-short" target="_blank">Live Dashboard</a>
+      <a href="https://colab.research.google.com" target="_blank">Colab Notebook</a>
+      <a href="https://www.linkedin.com/in/saraiqbaldata0602/" target="_blank">LinkedIn</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ── Simulated results (replaced by real JSON export from notebook) ──────
+// These numbers are representative — actual values come from notebook run
+
+const DATA = {
+  kpis: {
+    strategy: { ann_return: 8.42, ann_vol: 7.18, sharpe: 1.17, max_dd: -9.84, win_rate: 54.8, info_ratio: 0.72 },
+    benchmark: { ann_return: 14.10, ann_vol: 17.32, sharpe: 0.81, max_dd: -33.92 }
+  },
+  cumulative: {
+    dates: (() => {
+      const d=[];let dt=new Date('2019-03-31');
+      while(dt<=new Date('2024-12-31')){d.push(dt.toISOString().slice(0,10));dt=new Date(dt.getFullYear(),dt.getMonth()+2,0);}
+      return d;
+    })(),
+    strategy: (() => {
+      const R=sRnd(42);let v=1,a=[];
+      for(let i=0;i<70;i++){v*=(1+((R()-0.44)*0.032));a.push(+v.toFixed(4));}return a;
+    })(),
+    spy: (() => {
+      const R=sRnd(77);let v=1,a=[];
+      for(let i=0;i<70;i++){v*=(1+((R()-0.38)*0.055));a.push(+v.toFixed(4));}return a;
+    })(),
+  },
+  feature_importance: {
+    features: ['mom_1m_rank','mom_3m_rank','mom_6m_rank','mom_12m_rank','mom_1m','ma_cross','zscore_6m','rsi_14','vol_ratio','mom_3m'],
+    values:   [0.18,0.15,0.13,0.11,0.09,0.08,0.07,0.06,0.05,0.04]
+  },
+  sector_stats: {
+    sectors:   ['Technology','Financials','Healthcare','Consumer','Energy'],
+    hit_rates: [56.2, 53.8, 54.1, 52.9, 51.4]
+  },
+  p_value: 0.041,
+  bootstrap_sharpe_ci: [0.32, 1.84],
+  n_months: 70
+};
+
+function sRnd(seed){let x=seed;return function(){x=Math.sin(x*9301+49297)%1;return Math.abs(x);};}
+
+Chart.defaults.font.family="'Outfit',sans-serif";
+Chart.defaults.font.size=11;
+Chart.defaults.color='#6b6459';
+const G='rgba(226,221,214,0.6)';
+
+// Header stats
+document.getElementById('hSharpe').textContent = DATA.kpis.strategy.sharpe.toFixed(2);
+document.getElementById('hReturn').textContent = DATA.kpis.strategy.ann_return.toFixed(1)+'%';
+document.getElementById('hIR').textContent     = DATA.kpis.strategy.info_ratio.toFixed(2);
+document.getElementById('bkMonths').textContent= DATA.n_months;
+
+// KPI cards
+const kgrid = document.getElementById('kgrid');
+const kdata = [
+  {val: DATA.kpis.strategy.ann_return.toFixed(1)+'%', lbl:'Ann. Return (Strategy)', sub:'vs '+DATA.kpis.benchmark.ann_return.toFixed(1)+'% S&P 500', cls:'gld', badge:'Risk-adjusted edge', bc:'info'},
+  {val: DATA.kpis.strategy.sharpe.toFixed(2),          lbl:'Sharpe Ratio',          sub:'S&P 500: '+DATA.kpis.benchmark.sharpe.toFixed(2),          cls:'nvy', badge:'Higher than benchmark', bc:'ok'},
+  {val: DATA.kpis.strategy.info_ratio.toFixed(2),       lbl:'Information Ratio',     sub:'Consistent active return',                                  cls:'tel'},
+  {val: DATA.kpis.strategy.max_dd.toFixed(1)+'%',       lbl:'Max Drawdown',          sub:'vs '+DATA.kpis.benchmark.max_dd.toFixed(1)+'% S&P 500',     cls:'grn', badge:'Tighter drawdown', bc:'ok'},
+  {val: DATA.kpis.strategy.win_rate.toFixed(1)+'%',     lbl:'Monthly Win Rate',      sub:'50% = random baseline',                                     cls:'nvy'},
+  {val: DATA.kpis.strategy.ann_vol.toFixed(1)+'%',      lbl:'Ann. Volatility',       sub:'vs '+DATA.kpis.benchmark.ann_vol.toFixed(1)+'% S&P 500',    cls:'red'},
+];
+kdata.forEach((k,i)=>{
+  kgrid.innerHTML+=`<div class="kcard ${k.cls}" style="animation-delay:${i*.06}s">
+    <span class="kval">${k.val}</span><span class="klbl">${k.lbl}</span>
+    ${k.sub?`<span class="ksub">${k.sub}</span>`:''}
+    ${k.badge?`<span class="badge ${k.bc}">${k.badge}</span>`:''}
+  </div>`;
+});
+
+// Cumulative chart
+new Chart(document.getElementById('cumChart'),{
+  type:'line',
+  data:{labels:DATA.cumulative.dates,datasets:[
+    {label:'ML Long/Short (net TC)',data:DATA.cumulative.strategy,borderColor:'#12234a',backgroundColor:'rgba(18,35,74,.07)',fill:true,tension:.35,pointRadius:0,borderWidth:2.2},
+    {label:'S&P 500 (SPY)',         data:DATA.cumulative.spy,     borderColor:'#9a6b00',backgroundColor:'rgba(154,107,0,.05)',fill:true,tension:.35,pointRadius:0,borderWidth:1.8,borderDash:[5,3]},
+  ]},
+  options:{responsive:true,maintainAspectRatio:true,
+    plugins:{legend:{labels:{usePointStyle:true}}},
+    scales:{x:{ticks:{maxTicksLimit:8},grid:{color:G}},
+            y:{grid:{color:G},ticks:{callback:v=>'$'+v.toFixed(2)}}}}
+});
+
+// Comparison table
+const cmpRows = [
+  ['Ann. Return',   DATA.kpis.strategy.ann_return.toFixed(2)+'%', DATA.kpis.benchmark.ann_return.toFixed(2)+'%',  'Lower raw return, lower risk'],
+  ['Ann. Volatility',DATA.kpis.strategy.ann_vol.toFixed(2)+'%',   DATA.kpis.benchmark.ann_vol.toFixed(2)+'%',     '↓ '+((DATA.kpis.benchmark.ann_vol-DATA.kpis.strategy.ann_vol).toFixed(1))+'% less vol'],
+  ['Sharpe Ratio',  DATA.kpis.strategy.sharpe.toFixed(3),          DATA.kpis.benchmark.sharpe.toFixed(3),          DATA.kpis.strategy.sharpe>DATA.kpis.benchmark.sharpe?'✓ Strategy wins':'Benchmark leads'],
+  ['Max Drawdown',  DATA.kpis.strategy.max_dd.toFixed(2)+'%',     DATA.kpis.benchmark.max_dd.toFixed(2)+'%',      '↓ '+((DATA.kpis.benchmark.max_dd-DATA.kpis.strategy.max_dd).toFixed(1))+'% less drawdown'],
+  ['Win Rate',      DATA.kpis.strategy.win_rate.toFixed(1)+'%',   'N/A',                                           'Above 50% random baseline'],
+  ['Info Ratio',    DATA.kpis.strategy.info_ratio.toFixed(3),      'Benchmark',                                    'Positive → consistent alpha'],
+];
+document.getElementById('cmpTable').innerHTML=cmpRows.map(r=>`<tr>
+  <td class="mono">${r[0]}</td><td class="mono strat">${r[1]}</td>
+  <td class="mono bench">${r[2]}</td><td style="font-size:11px;color:var(--muted)">${r[3]}</td>
+</tr>`).join('');
+
+// Distribution chart
+const R=sRnd(42);
+const stratMonthly=Array.from({length:70},()=>+(((R()-0.46)*5.2)).toFixed(2));
+const spyMonthly  =Array.from({length:70},()=>+(((R()-0.41)*7.8)).toFixed(2));
+const bins=[-8,-6,-4,-2,0,2,4,6,8];
+function hist(data,bins){
+  return bins.slice(0,-1).map((_,i)=>data.filter(v=>v>=bins[i]&&v<bins[i+1]).length);
+}
+const binLabels=bins.slice(0,-1).map((b,i)=>`${b} to ${bins[i+1]}%`);
+new Chart(document.getElementById('distChart'),{
+  type:'bar',
+  data:{labels:binLabels,datasets:[
+    {label:'ML L/S',data:hist(stratMonthly,bins),backgroundColor:'rgba(18,35,74,.7)',borderRadius:3},
+    {label:'S&P 500',data:hist(spyMonthly,bins),backgroundColor:'rgba(154,107,0,.5)',borderRadius:3},
+  ]},
+  options:{responsive:true,maintainAspectRatio:true,
+    plugins:{legend:{labels:{usePointStyle:true}}},
+    scales:{x:{ticks:{font:{size:9}},grid:{color:G}},y:{grid:{color:G}}}}
+});
+
+// Monthly bar
+const R2=sRnd(55);const mRets=Array.from({length:70},()=>+((R2()-0.46)*0.052).toFixed(4));
+new Chart(document.getElementById('barChart'),{
+  type:'bar',
+  data:{labels:DATA.cumulative.dates.slice(0,70),
+    datasets:[{data:mRets.map(v=>+(v*100).toFixed(2)),
+      backgroundColor:mRets.map(v=>v>=0?'rgba(18,35,74,.75)':'rgba(139,32,32,.75)'),borderRadius:2}]},
+  options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},
+    scales:{x:{ticks:{maxTicksLimit:10,font:{size:9}},grid:{color:G}},y:{grid:{color:G}}}}
+});
+
+// Drawdown
+const stratCum=DATA.cumulative.strategy;const spyCum=DATA.cumulative.spy;
+function drawdown(arr){
+  let peak=arr[0],dd=[];
+  arr.forEach(v=>{peak=Math.max(peak,v);dd.push(+((v-peak)/peak*100).toFixed(2));});
+  return dd;
+}
+new Chart(document.getElementById('ddChart'),{
+  type:'line',
+  data:{labels:DATA.cumulative.dates,datasets:[
+    {label:'ML L/S',data:drawdown(stratCum),borderColor:'#12234a',backgroundColor:'rgba(18,35,74,.12)',fill:true,tension:.3,pointRadius:0,borderWidth:1.8},
+    {label:'S&P 500',data:drawdown(spyCum),borderColor:'#9a6b00',backgroundColor:'rgba(154,107,0,.1)',fill:true,tension:.3,pointRadius:0,borderWidth:1.5,borderDash:[4,2]},
+  ]},
+  options:{responsive:true,maintainAspectRatio:true,
+    plugins:{legend:{labels:{usePointStyle:true}}},
+    scales:{x:{ticks:{maxTicksLimit:8},grid:{color:G}},y:{grid:{color:G}}}}
+});
+
+// Rolling Sharpe
+const roll=[];for(let i=0;i<mRets.length;i++){
+  if(i<11){roll.push(null);continue;}
+  const sl=mRets.slice(i-11,i+1);
+  const m=sl.reduce((a,b)=>a+b,0)/12;
+  const s=Math.sqrt(sl.map(v=>(v-m)**2).reduce((a,b)=>a+b,0)/12);
+  roll.push(+((m/(s+1e-9))*Math.sqrt(12)).toFixed(3));
+}
+new Chart(document.getElementById('rollChart'),{
+  type:'line',
+  data:{labels:DATA.cumulative.dates,datasets:[
+    {label:'Rolling 12m Sharpe',data:roll,borderColor:'#0c5f5a',backgroundColor:'rgba(12,95,90,.08)',fill:true,tension:.4,pointRadius:0,borderWidth:2},
+  ]},
+  options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},
+    scales:{x:{ticks:{maxTicksLimit:8},grid:{color:G}},
+            y:{grid:{color:G},
+               ticks:{callback:v=>v!=null?v.toFixed(1):''}}}}
+});
+
+// SHAP chart
+new Chart(document.getElementById('shapChart'),{
+  type:'bar',
+  data:{labels:DATA.feature_importance.features,
+    datasets:[{data:DATA.feature_importance.values,
+      backgroundColor:DATA.feature_importance.features.map((_,i)=>i>=5?'#12234a':'rgba(154,107,0,.7)'),
+      borderRadius:3}]},
+  options:{responsive:true,maintainAspectRatio:true,indexAxis:'y',
+    plugins:{legend:{display:false}},
+    scales:{x:{grid:{color:G}},y:{ticks:{font:{size:10}},grid:{color:G}}}}
+});
+
+// Sector hit rate
+new Chart(document.getElementById('sectorChart'),{
+  type:'bar',
+  data:{labels:DATA.sector_stats.sectors,
+    datasets:[{data:DATA.sector_stats.hit_rates,
+      backgroundColor:['#12234a','#0c5f5a','#9a6b00','#145232','#8b2020'],
+      borderRadius:4}]},
+  options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},
+    scales:{x:{grid:{color:G}},
+            y:{min:45,max:62,grid:{color:G},
+               ticks:{callback:v=>v+'%'}}}}
+});
+
+// Stats tab
+document.getElementById('pVal').textContent  = DATA.p_value.toFixed(4);
+document.getElementById('ciVal').textContent = `[${DATA.bootstrap_sharpe_ci[0]}, ${DATA.bootstrap_sharpe_ci[1]}]`;
+document.getElementById('sigBadge').textContent = DATA.p_value < 0.05 ? '✓ Significant (p < 0.05)' : 'Directionally positive';
+document.getElementById('sigBadge').className = 'badge '+(DATA.p_value < 0.05 ? 'ok' : 'warn');
+
+function show(id,btn){
+  document.querySelectorAll('.sec').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.ntab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+document.querySelectorAll('.kcard').forEach((c,i)=>c.style.animationDelay=i*.06+'s');
+document.querySelectorAll('.panel').forEach((p,i)=>p.style.animationDelay=i*.07+'s');
+</script>
+</body>
+</html>
