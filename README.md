@@ -1,4 +1,3 @@
-# ML-Based-Equity-Long-Short-Signal-Engine-S-P-500
 
 # ML-Based Equity Long/Short Signal Engine
 
