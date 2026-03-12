@@ -3,7 +3,7 @@
 
 **Sara Iqbal** | MSc Data Science | Quantitative Finance Portfolio Project
 
-[Live Dashboard]((https://sara-iqbal.github.io/ML-Based-Equity-Long-Short-Signal-Engine-S-P-500/) | [Google Colab Notebook](https://colab.research.google.com/github/sara-iqbal/ML-Based-Equity-Long-Short-Signal-Engine-S-P-500/blob/main/ml_equity_long_short.ipynb) | [LinkedIn](https://www.linkedin.com/in/saraiqbaldata0602/)
+[Live Dashboard](https://sara-iqbal.github.io/ML-Based-Equity-Long-Short-Signal-Engine-S-P-500/) | [Google Colab Notebook](https://colab.research.google.com/github/sara-iqbal/ML-Based-Equity-Long-Short-Signal-Engine-S-P-500/blob/main/ml_equity_long_short.ipynb) | [LinkedIn](https://www.linkedin.com/in/saraiqbaldata0602/)
 
 ---
 
